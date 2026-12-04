@@ -102,8 +102,8 @@ COCO không có lớp bình chữa cháy, áo khoác, ví. Tôi tự huấn luy�
 Cần Python 3.10 trở lên. Đã thử trên Windows 11, Python 3.12.
 
 ```bash
-git clone https://github.com/Saobanmaii/labsafe-vision.git
-cd labsafe-vision
+git clone https://github.com/Saobanmaii/Labsafe-final.git
+cd Labsafe-final
 python -m venv venv
 venv\Scripts\activate            # Linux/macOS: source venv/bin/activate
 pip install -r requirements.txt  # có GPU NVIDIA: cài torch bản CUDA trước
