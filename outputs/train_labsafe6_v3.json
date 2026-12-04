@@ -1,0 +1,74 @@
+{
+  "base_model": "models/labsafe6_v2.pt",
+  "epochs": 15,
+  "imgsz": 960,
+  "mAP50": 0.429,
+  "mAP50_95": 0.296,
+  "precision": 0.597,
+  "recall": 0.427,
+  "AP50_per_class": {
+    "binh_chua_chay": 0.851,
+    "ao_khoac": 0.317,
+    "mu": 0.406,
+    "vi": 0.25,
+    "do_uong": 0.263,
+    "do_an": 0.487
+  },
+  "run_dir": "runs/labsafe6/v3_phonglab",
+  "note": "Dừng sớm ở epoch 7 (patience 6). Số liệu ở trên là của best.pt = epoch 1 theo tập kiểm định chung. Sản phẩm dùng last.pt = epoch 7 (models/labsafe6_v3.pt) vì tốt hơn hẳn trên ảnh phòng lab; epoch 1 lưu ở models/labsafe6_v3_epoch1.pt",
+  "data": "Open Images + LVIS (lấy 25%) + Fire-ART + 83 ảnh phòng 602 nhóm tự chụp (x4)",
+  "lab_val_21_images_mAP50_imgsz960": {
+    "v2": {
+      "all": 0.478,
+      "binh_chua_chay": 0.858,
+      "ao_khoac": 0.169,
+      "do_uong": 0.406
+    },
+    "v3_epoch1": {
+      "all": 0.834,
+      "binh_chua_chay": 0.975,
+      "ao_khoac": 0.633,
+      "do_uong": 0.894
+    },
+    "v3_epoch7": {
+      "all": 0.968,
+      "binh_chua_chay": 0.984,
+      "ao_khoac": 0.926,
+      "do_uong": 0.995
+    }
+  },
+  "mixed_val_mAP50_imgsz960": {
+    "v2": {
+      "all": 0.442,
+      "binh_chua_chay": 0.806,
+      "ao_khoac": 0.308,
+      "mu": 0.475,
+      "vi": 0.248,
+      "do_uong": 0.274,
+      "do_an": 0.541
+    },
+    "v3_epoch7": {
+      "all": 0.379,
+      "binh_chua_chay": 0.892,
+      "ao_khoac": 0.335,
+      "mu": 0.408,
+      "vi": 0.036,
+      "do_uong": 0.271,
+      "do_an": 0.331
+    }
+  },
+  "kappa_62_images": {
+    "truoc": [
+      0.741,
+      0.578,
+      0.903,
+      0.9
+    ],
+    "sau_v3": [
+      0.741,
+      0.664,
+      0.935,
+      0.9
+    ]
+  }
+}

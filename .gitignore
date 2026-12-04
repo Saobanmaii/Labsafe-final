@@ -1,0 +1,25 @@
+# Bí mật
+.env
+.env.*
+
+# Trọng số tải tự động khi chạy lần đầu (yolo11s.pt, yolov8s-worldv2.pt, CLIP)
+weights/
+*.pt
+!models/*.pt
+
+# Dữ liệu sinh ra khi chạy ứng dụng
+app_data/
+app/checklist.yaml
+app/checklist.labsafe6.yaml
+runs/labsafe6/
+datasets/
+
+# Python / hệ thống
+__pycache__/
+*.pyc
+.ipynb_checkpoints/
+.vscode/
+.idea/
+venv/
+Thumbs.db
+~$*
