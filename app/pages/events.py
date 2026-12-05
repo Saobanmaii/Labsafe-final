@@ -1,3 +1,6 @@
+"""Nhật ký sự kiện, viết cho người trực phòng thí nghiệm: việc nào cần xử lý, ở đâu, lúc nào, làm gì."""
+import re
+
 import altair as alt
 import pandas as pd
 import streamlit as st
@@ -9,112 +12,218 @@ c = ui.cfg()
 ui.sidebar_status(c)
 store = ui.store()
 
-ui.header("Nhật ký sự kiện", "Vi phạm đã ghi nhận, ảnh bằng chứng đã làm mờ người")
-st.caption("Mỗi vi phạm được ghi một dòng (thời gian, camera, tiêu chí, vùng, lý do) kèm ảnh bằng chứng "
-           "**đã làm mờ người**. Lưu trong SQLite: `app_data/events.db`.")
+ui.header("Nhật ký sự kiện", "Việc cần xử lý, kèm ảnh bằng chứng đã làm mờ người")
+
+# Tên vật bằng tiếng Việt (mô hình trả tên tiếng Anh)
+VI = {"cardboard box": "thùng các-tông", "fire extinguisher": "bình chữa cháy", "cell phone": "điện thoại",
+      "wine glass": "ly", "hot dog": "xúc xích", "chair": "ghế", "backpack": "balo", "suitcase": "vali",
+      "handbag": "túi xách", "bench": "ghế dài", "laptop": "laptop", "book": "sách vở", "jacket": "áo khoác",
+      "hat": "mũ", "wallet": "ví", "cup": "cốc", "bottle": "chai nước", "bowl": "bát", "banana": "chuối",
+      "apple": "táo", "sandwich": "bánh mì", "orange": "cam", "pizza": "pizza", "donut": "bánh rán",
+      "cake": "bánh ngọt", "broccoli": "rau", "carrot": "cà rốt", "drink": "đồ uống", "food": "đồ ăn",
+      "umbrella": "ô", "tie": "cà vạt"}
+_VI_RE = re.compile(r"\b(" + "|".join(sorted(map(re.escape, VI), key=len, reverse=True)) + r")\b")
+TODO = {"C1": "Dọn ghế, balo, thùng ra khỏi lối đi.",
+        "C2": "Nhắc sinh viên cất đồ cá nhân vào tủ, chỉ để dụng cụ thí nghiệm trên bàn.",
+        "C3": "Dọn vật chắn trước bình chữa cháy; nếu bình không còn ở vị trí thì báo phụ trách phòng.",
+        "C4": "Nhắc mang đồ ăn, đồ uống ra khỏi phòng."}
+SEV = {"cao": ("red", "Mức cao"), "trung_binh": ("orange", "Mức trung bình"), "thap": ("gray", "Mức thấp")}
+STATE = {0: ":orange-badge[Chưa xử lý]", 1: ":green-badge[Đã xử lý]", 2: ":gray-badge[Báo nhầm]"}
+ENGINE = {"rules": "luật hình học", "vlm": "Gemini"}
+
+
+def vi(text: str) -> str:
+    return _VI_RE.sub(lambda m: VI[m.group(1)], str(text or ""))
+
+
+def mmss(t) -> str:
+    return "" if pd.isna(t) else f"{int(t) // 60}:{int(t) % 60:02d}"
+
+
+def when(r) -> str:
+    """Câu mô tả thời điểm, dễ đọc với người không làm kỹ thuật."""
+    if r["source"] == "video" and pd.notna(r["video_t0"]):
+        end = f" → {mmss(r['video_t1'])} (kéo dài {int(r['video_t1'] - r['video_t0'])} giây)" if pd.notna(r["video_t1"]) else " (đang diễn ra)"
+        return f"Video {r['source_name']}, phút {mmss(r['video_t0'])}{end}"
+    src = {"image": "Ảnh tải lên", "webcam": "Webcam", "stream": "Camera trực tiếp"}.get(r["source"], r["source"])
+    return f"{src} lúc {r['started_at']:%H:%M:%S ngày %d/%m}"
+
 
 df = store.df()
-if not df.empty:
-    df["severity"] = df["severity"].map(lambda k: c["severity"].get(k, {}).get("name", k))
 if df.empty:
     st.info("Chưa có sự kiện. Chạy «Video & camera» hoặc bấm «Ghi vi phạm vào nhật ký» ở trang «Phân tích ảnh».")
     st.stop()
+df["ack"] = df["ack"].fillna(0).astype(int)
+df["ten"] = df["criterion"] + " · " + df["criterion_name"]
+NAMES = [f"{x['id']} · {x['name']}" for x in c["criteria"]]
+CSCALE = alt.Scale(domain=NAMES, range=["#d62728", "#ff7f0e", "#7b3fbf", "#1f77b4", "#2ca02c", "#8c564b"][:len(NAMES)])
 
-# ---------------------------------------------------------------- bộ lọc
-f1, f2, f3, f4, f5 = st.columns(5)
-cams = f1.multiselect("Camera", sorted(df["camera"].dropna().unique()))
-crits = f2.multiselect("Tiêu chí", sorted(df["criterion"].unique()))
-grps = f3.multiselect("Nhóm", sorted(df["grp_name"].dropna().unique()))
-stt = f4.selectbox("Trạng thái", ["Tất cả", "Chưa xác nhận", "Đã xác nhận", "Đang mở"])
-dmin, dmax = df["started_at"].min().date(), df["started_at"].max().date()
-rng = f5.date_input("Khoảng ngày", (dmin, dmax), min_value=dmin, max_value=dmax)
-v = df
-if cams:
-    v = v[v["camera"].isin(cams)]
+# ---------------------------------------------------------------- bộ lọc (gọn, một hàng)
+f1, f2, f3, f4 = st.columns([2, 3, 2, 2], vertical_alignment="bottom")
+stt = f1.selectbox("Trạng thái", ["Chưa xử lý", "Tất cả", "Đã xử lý", "Báo nhầm"])
+crits = f2.multiselect("Tiêu chí", sorted(df["ten"].unique()), placeholder="Tất cả tiêu chí")
+cams = f3.multiselect("Camera", sorted(df["camera"].dropna().unique()), placeholder="Tất cả camera")
+only_last = f4.toggle("Bỏ lần chạy cũ", value=True,
+                      help="Chạy lại cùng một video sẽ ghi lại các vi phạm cũ. Bật để chỉ xem lần chạy gần nhất của mỗi video.")
+base = df[df["latest_run"] | (df["source"] != "video")] if only_last else df
 if crits:
-    v = v[v["criterion"].isin(crits)]
-if grps:
-    v = v[v["grp_name"].isin(grps)]
-if stt == "Chưa xác nhận":
-    v = v[v["ack"] == 0]
-elif stt == "Đã xác nhận":
-    v = v[v["ack"] == 1]
-elif stt == "Đang mở":
-    v = v[v["status"] == "open"]
-if isinstance(rng, tuple) and len(rng) == 2:
-    v = v[(v["started_at"].dt.date >= rng[0]) & (v["started_at"].dt.date <= rng[1])]
+    base = base[base["ten"].isin(crits)]
+if cams:
+    base = base[base["camera"].isin(cams)]
+v = base[base["ack"] == {"Chưa xử lý": 0, "Đã xử lý": 1, "Báo nhầm": 2}[stt]] if stt != "Tất cả" else base
 
-# ---------------------------------------------------------------- thống kê
-k = st.columns(4)
-k[0].metric("Sự kiện (đã lọc)", len(v))
-k[1].metric("Mức độ cao", int((v["severity"] == c["severity"].get("cao", {}).get("name", "cao")).sum()))
-k[2].metric("Chưa xác nhận", int((v["ack"] == 0).sum()))
-dur = v["duration_s"].dropna()
-k[3].metric("Thời lượng vi phạm TB (video)", f"{dur[dur > 0].mean():.0f} s" if (dur > 0).any() else "—")
+# ---------------------------------------------------------------- tóm tắt bằng lời
+todo = base[base["ack"] == 0]
+if todo.empty:
+    st.success(f"Không còn vi phạm nào cần xử lý ({len(base)} sự kiện đã được xem).")
+else:
+    top = todo.groupby(["criterion_name", "camera"]).size().sort_values(ascending=False)
+    (cn, cam), k = top.index[0], int(top.iloc[0])
+    n_high = int((todo["severity"] == "cao").sum())
+    most = f" Gặp nhiều nhất: **{cn}** ở camera **{cam}** ({k} lần)." if k > 1 else ""
+    st.warning(f"**Còn {len(todo)} vi phạm chưa xử lý**, trong đó {n_high} vi phạm mức cao.{most}")
 
-g1, g2 = st.columns(2)
-with g1:
-    ui.section("Theo tiêu chí và nhóm")
-    cnt = v.groupby(["criterion", "criterion_name", "grp_name"]).size().reset_index(name="Số sự kiện")
-    cnt["Tiêu chí"] = cnt["criterion"] + " " + cnt["criterion_name"]
-    st.altair_chart(alt.Chart(cnt).mark_bar().encode(
-        x="Số sự kiện:Q", y=alt.Y("Tiêu chí:N", sort="-x"), color=alt.Color("grp_name:N", title="Nhóm"),
-        tooltip=["Tiêu chí", "grp_name", "Số sự kiện"]), width="stretch")
-with g2:
-    ui.section("Theo thời gian")
-    t = v.assign(gio=v["started_at"].dt.floor("h")).groupby(["gio", "criterion"]).size().reset_index(name="n")
-    st.altair_chart(alt.Chart(t).mark_bar().encode(
-        x=alt.X("gio:T", title="Giờ"), y=alt.Y("n:Q", title="Số sự kiện"), color=alt.Color("criterion:N", title="Tiêu chí"),
-        tooltip=["gio:T", "criterion", "n"]), width="stretch")
+tiles = st.columns(len(c["criteria"]))
+for t, cr in zip(tiles, c["criteria"]):
+    sub = base[base["criterion"] == cr["id"]]
+    n_todo = int((sub["ack"] == 0).sum())
+    col = "#c0161d" if n_todo else "#1f7a3a"
+    t.html(f"""<div style="border:1px solid #e3e5ea;border-radius:12px;padding:.7rem .85rem;background:#fff;height:100%">
+<div style="font-size:.8rem;opacity:.7">{cr['id']}</div>
+<div style="font-weight:600;line-height:1.25;min-height:2.5em">{cr['name']}</div>
+<div style="font-size:1.9rem;font-weight:700;color:{col};line-height:1.2">{n_todo}</div>
+<div style="font-size:.8rem;opacity:.7">chưa xử lý · {len(sub)} lần ghi nhận</div></div>""")
 
-# ---------------------------------------------------------------- bảng + chi tiết
-ui.section("Danh sách sự kiện")
-st.caption("Chọn dòng để xem ảnh bằng chứng và xác nhận đã xử lý")
-show = v[["id", "started_at", "ended_at", "camera", "criterion", "criterion_name", "grp_name", "severity", "zone",
-          "engine", "source", "source_name", "video_t0", "video_t1", "status", "ack", "explanation", "note",
-          "image_path"]].copy()
-sel = st.dataframe(
-    show, hide_index=True, width="stretch", on_select="rerun", selection_mode="multi-row", height=320,
-    column_config={
-        "id": st.column_config.NumberColumn("ID", width="small"),
-        "started_at": st.column_config.DatetimeColumn("Bắt đầu", format="DD/MM HH:mm:ss"),
-        "ended_at": st.column_config.DatetimeColumn("Kết thúc", format="DD/MM HH:mm:ss"),
-        "camera": "Camera", "criterion": "Mã", "criterion_name": "Tiêu chí", "grp_name": "Nhóm",
-        "severity": "Mức độ", "zone": "Vùng", "engine": "Bộ chấm", "source": "Nguồn", "source_name": "Tệp / luồng",
-        "video_t0": st.column_config.NumberColumn("Từ giây", format="%.0f s"),
-        "video_t1": st.column_config.NumberColumn("Đến giây", format="%.0f s"),
-        "status": "Trạng thái",
-        "ack": st.column_config.CheckboxColumn("Đã xử lý"), "explanation": "Lý do", "note": "Ghi chú",
-        "image_path": None,
-    })
-rows = sel.selection.rows if sel else []
-if rows:
-    chosen = show.iloc[rows]
-    a, b = st.columns([3, 2])
-    with a:
-        for _, r in chosen.head(4).iterrows():
+tab_q, tab_t, tab_s, tab_raw = st.tabs(["Việc cần xử lý", "Dòng thời gian video", "Thống kê", "Bảng đầy đủ (kỹ thuật)"])
+
+# ---------------------------------------------------------------- 1. hàng chờ dạng thẻ
+with tab_q:
+    if v.empty:
+        st.info("Không có sự kiện nào khớp bộ lọc.")
+    n_show = st.session_state.setdefault("ev_n_show", 6)
+    for _, r in v.head(n_show).iterrows():
+        eid = int(r["id"])
+        color, sev = SEV.get(r["severity"], ("gray", r["severity"]))
+        with st.container(border=True):
+            a, b = st.columns([2, 3], vertical_alignment="center")
             p = ROOT / str(r["image_path"])
             if p.exists():
-                st.image(str(p), width="stretch",
-                         caption=f"#{r['id']} · {r['criterion']} {r['criterion_name']} · {r['started_at']:%d/%m %H:%M:%S}")
-    with b:
-        for _, r in chosen.head(4).iterrows():
-            with st.container(border=True):
-                st.markdown(f"**#{r['id']} · {r['criterion']} {r['criterion_name']}** "
-                            f"{':green-badge[Đã xử lý]' if r['ack'] else ':orange-badge[Chưa xử lý]'}")
-                st.caption(f"Camera {r['camera']} · vùng {r['zone']} · {r['source']} · bộ chấm {r['engine']}")
-                st.write(r["explanation"])
-        note = st.text_input("Ghi chú xử lý", placeholder="vd: đã nhắc sinh viên dọn balo khỏi lối đi")
-        if st.button(f"✔ Xác nhận đã xử lý {len(chosen)} sự kiện", type="primary"):
-            store.ack([int(i) for i in chosen["id"]], note)
-            st.rerun()
-
-st.divider()
-e1, e2, e3 = st.columns(3)
-e1.download_button("⬇️ Xuất CSV (đã lọc)", v.drop(columns=["duration_s"]).to_csv(index=False).encode("utf-8-sig"),
-                   "nhat_ky_su_kien.csv", "text/csv")
-with e3.popover("🗑️ Xoá toàn bộ nhật ký"):
-    st.write("Xoá mọi sự kiện và ảnh bằng chứng. Không hoàn tác được.")
-    if st.button("Xoá hết", type="primary"):
-        store.delete_all()
+                a.image(str(p), width="stretch")
+            else:
+                a.caption("(không còn ảnh bằng chứng)")
+            with b:
+                st.subheader(r["criterion_name"], anchor=False)
+                st.markdown(f":{color}-badge[{sev}] {STATE.get(r['ack'], '')} :blue-badge[Camera {r['camera']}] "
+                            f":gray-badge[Vùng: {r['zone']}]")
+                st.markdown(f"🕒 {when(r)}")
+                st.markdown(f"**Hệ thống thấy:** {vi(r['explanation'])}")
+                st.markdown(f"**Việc cần làm:** {TODO.get(r['criterion'], 'Kiểm tra lại hiện trường.')}")
+                if r["note"]:
+                    st.markdown(f"**Ghi chú của người trực:** {r['note']}")
+                if r["ack"] == 0:
+                    note = st.text_input("Ghi chú", key=f"note_{eid}", label_visibility="collapsed",
+                                         placeholder="Ghi chú (không bắt buộc), vd: đã nhắc bạn dọn balo")
+                    x1, x2, _ = st.columns([1, 1, 1])
+                    if x1.button("✔ Đã xử lý", key=f"ok_{eid}", type="primary", width="stretch"):
+                        store.ack([eid], note, 1)
+                        st.rerun()
+                    if x2.button("✖ Báo nhầm", key=f"fp_{eid}", width="stretch",
+                                 help="Xem ảnh thấy không có vi phạm: đánh dấu để nhóm cải thiện mô hình"):
+                        store.ack([eid], note or "Báo nhầm", 2)
+                        st.rerun()
+                elif st.button("↺ Mở lại", key=f"re_{eid}"):
+                    store.ack([eid], "", 0)
+                    st.rerun()
+                st.caption(f"Mã sự kiện #{eid} · chấm bằng {ENGINE.get(r['engine'], r['engine'])}")
+    m1, m2 = st.columns(2)
+    if len(v) > n_show and m1.button(f"Xem thêm ({len(v) - n_show} sự kiện nữa)"):
+        st.session_state["ev_n_show"] = n_show + 6
         st.rerun()
+    pending = v[v["ack"] == 0]
+    if len(pending) > 1:
+        with m2.popover(f"✔ Đánh dấu đã xử lý cả {len(pending)} sự kiện đang lọc"):
+            st.write("Dùng khi đã dọn xong toàn bộ phòng.")
+            if st.button("Xác nhận", type="primary"):
+                store.ack([int(i) for i in pending["id"]], "Đã dọn toàn bộ", 1)
+                st.rerun()
+
+# ---------------------------------------------------------------- 2. dòng thời gian từng video
+with tab_t:
+    vids = base[(base["source"] == "video") & base["video_t0"].notna()]
+    if vids.empty:
+        st.info("Chưa có sự kiện từ video. Chạy một video ở trang «Video & camera».")
+    else:
+        names = vids["source_name"].value_counts().index.tolist()
+        name = st.selectbox("Chọn video", names)
+        tv = vids[vids["source_name"] == name].copy()
+        tv["t1"] = tv["video_t1"].fillna(tv["video_t0"] + 1)
+        tv["Bắt đầu"], tv["Kết thúc"] = tv["video_t0"].map(mmss), tv["t1"].map(mmss)
+        tv["Thời lượng"] = (tv["t1"] - tv["video_t0"]).round().astype(int).astype(str) + " giây"
+        tv["Tình trạng"] = tv["ack"].map({0: "Chưa xử lý", 1: "Đã xử lý", 2: "Báo nhầm"})
+        st.caption("Mỗi thanh là một lần vi phạm, từ lúc hệ thống xác nhận đến lúc hết. Trục ngang là thời gian trong video.")
+        chart = alt.Chart(tv).mark_bar(height=22, cornerRadius=3).encode(
+            x=alt.X("video_t0:Q", title="Thời gian trong video (phút:giây)",
+                    axis=alt.Axis(labelExpr="floor(datum.value/60) + ':' + (datum.value%60 < 10 ? '0' : '') + floor(datum.value%60)")),
+            x2="t1:Q",
+            y=alt.Y("ten:N", title=None, axis=alt.Axis(labelLimit=320), sort=[f"{x['id']} · {x['name']}" for x in c["criteria"]]),
+            color=alt.Color("ten:N", scale=CSCALE, legend=None),
+            opacity=alt.condition("datum.ack == 2", alt.value(0.35), alt.value(1)),
+            tooltip=[alt.Tooltip("ten:N", title="Tiêu chí"), "Bắt đầu", "Kết thúc", "Thời lượng", "Tình trạng"])
+        st.altair_chart(chart.properties(height=60 + 45 * tv["ten"].nunique()), width="stretch")
+
+        st.markdown("**Diễn biến theo thứ tự thời gian**")
+        tv = tv.sort_values("video_t0")
+        for i in range(0, len(tv), 4):
+            cols = st.columns(4)
+            for col, (_, r) in zip(cols, tv.iloc[i:i + 4].iterrows()):
+                p = ROOT / str(r["image_path"])
+                if p.exists():
+                    col.image(str(p), width="stretch")
+                col.markdown(f"**{r['Bắt đầu']} → {r['Kết thúc']}** · {r['criterion_name']}  \n{STATE.get(r['ack'], '')}")
+
+# ---------------------------------------------------------------- 3. thống kê
+with tab_s:
+    g1, g2 = st.columns(2)
+    with g1:
+        ui.section("Số lần theo tiêu chí")
+        cnt = base.groupby("ten").size().reset_index(name="Số lần")
+        st.altair_chart(alt.Chart(cnt).mark_bar().encode(
+            x="Số lần:Q", y=alt.Y("ten:N", title=None, axis=alt.Axis(labelLimit=320), sort="-x"), color=alt.Color("ten:N", scale=CSCALE, legend=None),
+            tooltip=["ten", "Số lần"]), width="stretch")
+    with g2:
+        ui.section("Số lần theo camera")
+        cc = base.groupby(["camera", "ten"]).size().reset_index(name="Số lần")
+        st.altair_chart(alt.Chart(cc).mark_bar().encode(
+            x="Số lần:Q", y=alt.Y("camera:N", title="Camera"), color=alt.Color("ten:N", scale=CSCALE, title="Tiêu chí"),
+            tooltip=["camera", "ten", "Số lần"]), width="stretch")
+    dur = base["duration_s"].dropna()
+    s1, s2, s3 = st.columns(3)
+    s1.metric("Thời gian vi phạm trung bình (video)", f"{dur[dur > 0].mean():.0f} giây" if (dur > 0).any() else "—")
+    s2.metric("Đã xử lý", int((base["ack"] == 1).sum()))
+    s3.metric("Báo nhầm", int((base["ack"] == 2).sum()),
+              help="Số sự kiện người trực đánh dấu là báo nhầm, dùng để đo độ chính xác khi chạy thật")
+
+# ---------------------------------------------------------------- 4. bảng đầy đủ cho kỹ thuật
+with tab_raw:
+    st.caption("Toàn bộ trường lưu trong SQLite (`app_data/events.db`), tôn trọng bộ lọc ở trên.")
+    show = v[["id", "started_at", "camera", "criterion", "criterion_name", "severity", "zone", "engine",
+              "source_name", "video_t0", "video_t1", "run", "ack", "explanation", "note"]].copy()
+    show["explanation"] = show["explanation"].map(vi)
+    show["ack"] = show["ack"].map({0: "Chưa xử lý", 1: "Đã xử lý", 2: "Báo nhầm"})
+    st.dataframe(show, hide_index=True, width="stretch", height=360, column_config={
+        "id": st.column_config.NumberColumn("ID", width="small"),
+        "started_at": st.column_config.DatetimeColumn("Ghi lúc", format="DD/MM HH:mm:ss"),
+        "camera": "Camera", "criterion": "Mã", "criterion_name": "Tiêu chí", "severity": "Mức độ", "zone": "Vùng",
+        "engine": "Bộ chấm", "source_name": "Tệp / luồng",
+        "video_t0": st.column_config.NumberColumn("Từ giây", format="%.0f"),
+        "video_t1": st.column_config.NumberColumn("Đến giây", format="%.0f"),
+        "run": st.column_config.NumberColumn("Lần chạy", width="small"),
+        "ack": "Tình trạng", "explanation": "Lý do", "note": "Ghi chú"})
+    e1, _, e3 = st.columns(3)
+    e1.download_button("⬇️ Xuất CSV (đã lọc)", show.to_csv(index=False).encode("utf-8-sig"),
+                       "nhat_ky_su_kien.csv", "text/csv")
+    with e3.popover("🗑️ Xoá toàn bộ nhật ký"):
+        st.write("Xoá mọi sự kiện và ảnh bằng chứng. Không hoàn tác được.")
+        if st.button("Xoá hết", type="primary"):
+            store.delete_all()
+            st.rerun()

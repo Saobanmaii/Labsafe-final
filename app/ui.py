@@ -156,8 +156,7 @@ def sidebar_status(c: dict) -> None:
 def header(title: str, subtitle: str = "") -> None:
     """Tiêu đề trang theo giao diện LabSafe; chuông hiện số sự kiện chưa xác nhận."""
     try:
-        df = store().df()
-        n = int((df["ack"] == 0).sum()) if len(df) else 0
+        n = store().pending_count()
     except Exception:  # noqa: BLE001
         n = 0
     theme.page_header(title, subtitle, alerts=n)

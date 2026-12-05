@@ -14,7 +14,7 @@ today = df[df["started_at"].dt.date == pd.Timestamp.now().date()] if len(df) els
 k = st.columns(4)
 k[0].metric("Sự kiện vi phạm hôm nay", len(today))
 k[1].metric("Đang mở (chưa hết vi phạm)", int((df["status"] == "open").sum()) if len(df) else 0)
-k[2].metric("Chưa xác nhận xử lý", int((df["ack"] == 0).sum()) if len(df) else 0)
+k[2].metric("Vi phạm chưa xử lý", ui.store().pending_count())
 k[3].metric("Tổng sự kiện đã ghi", len(df))
 
 st.divider()

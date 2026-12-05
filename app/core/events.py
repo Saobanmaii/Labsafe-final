@@ -47,6 +47,23 @@ def _now() -> str:
     return datetime.now().isoformat(timespec="seconds")
 
 
+def _mark_runs(d: pd.DataFrame) -> pd.DataFrame:
+    """Gắn số lần chạy cho sự kiện video: chạy lại cùng một video thì thời điểm trong video quay về đầu."""
+    d = d.sort_values("id").copy()
+    last, runs = {}, []
+    for _, r in d.iterrows():
+        key = r["source_name"]
+        p = last.get(key)
+        new = (p is None or (pd.notna(r["video_t0"]) and pd.notna(p["t0"]) and r["video_t0"] + 1 < p["t0"])
+               or (r["started_at"] - p["at"]).total_seconds() > 1800)
+        n = (p["n"] + 1 if p else 1) if new else p["n"]
+        last[key] = {"n": n, "t0": r["video_t0"], "at": r["started_at"]}
+        runs.append(n)
+    d["run"] = runs
+    d["latest_run"] = d["run"] == d.groupby("source_name")["run"].transform("max")
+    return d.sort_values("id", ascending=False)
+
+
 class EventStore:
     def __init__(self, path: Path = DB_FILE):
         self.path = path
@@ -90,9 +107,10 @@ class EventStore:
         with self._conn() as c:
             c.execute("UPDATE events SET status='closed', ended_at=? WHERE status='open'", (_now(),))
 
-    def ack(self, ids: list[int], note: str = "") -> None:
+    def ack(self, ids: list[int], note: str = "", value: int = 1) -> None:
+        """value: 1 = đã xử lý, 2 = báo nhầm (người trực xem ảnh và thấy không vi phạm), 0 = mở lại."""
         with self._conn() as c:
-            c.executemany("UPDATE events SET ack=1, note=? WHERE id=?", [(note, i) for i in ids])
+            c.executemany("UPDATE events SET ack=?, note=? WHERE id=?", [(value, note, i) for i in ids])
 
     def delete_all(self) -> None:
         with self._conn() as c:
@@ -110,7 +128,13 @@ class EventStore:
             d[col] = pd.to_numeric(d[col], errors="coerce")
         vdur = d["video_t1"] - d["video_t0"]
         d["duration_s"] = vdur.where(vdur.notna(), d["duration_s"])
-        return d
+        d["ack"] = d["ack"].fillna(0).astype(int)
+        return _mark_runs(d) if len(d) else d.assign(run=[], latest_run=[])
+
+    def pending_count(self) -> int:
+        """Số vi phạm chưa xử lý, bỏ các lần chạy lại cũ của cùng một video."""
+        d = self.df()
+        return int(((d["ack"] == 0) & (d["latest_run"] | (d["source"] != "video"))).sum()) if len(d) else 0
 
 
 class TemporalFilter:
