@@ -11,7 +11,8 @@ weights/
 app_data/
 app/checklist.yaml
 app/checklist.labsafe6.yaml
-runs/labsafe6/
+runs/labsafe6/*
+!runs/labsafe6/v3_phonglab/
 datasets/
 
 # Python / hệ thống

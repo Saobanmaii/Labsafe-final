@@ -2,7 +2,7 @@
 
 Mỗi tiêu chí trả về một CriterionResult gồm kết luận, đại lượng đo được, ngưỡng, lời giải thích
 và CHỈ SỐ các detection làm bằng chứng — để giao diện khoanh đúng vật gây vi phạm.
-Với cấu hình mặc định, kết quả trùng với src/rules.py dùng trong bài báo.
+Bộ luật hình học: chiếm dụng vùng, đếm vật trong vùng, vật bắt buộc phải nhìn thấy.
 """
 from __future__ import annotations
 

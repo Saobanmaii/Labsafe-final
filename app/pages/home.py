@@ -29,7 +29,6 @@ digraph G {
   src [label="Ảnh / Video /\\nWebcam / Camera IP", fillcolor="#e8f1ff"];
   subgraph cluster_det { label="Phát hiện đối tượng"; fontname="Arial"; fontsize=10; color="#c9d2de"; style=rounded;
     coco [label="YOLO11s (COCO)\\nghế, balo, cốc, chai..."];
-    ext  [label="YOLO11n bình chữa cháy\\n(dự phòng, khi tắt LabSafe-6)", style="rounded,dashed"];
     wld  [label="YOLO-World\\nlớp từ vựng mở"];
     ls6  [label="LabSafe-6 tự huấn luyện\\nbình chữa cháy, áo khoác, mũ,\\nví, đồ uống, đồ ăn", fillcolor="#fff3d6"];
   }
@@ -45,7 +44,7 @@ digraph G {
   out  [label="Kết luận từng tiêu chí\\nđiểm theo nhóm\\nảnh bằng chứng", fillcolor="#ffe9e9"];
   tf   [label="Lọc theo thời gian\\n(video)"];
   ev   [label="Nhật ký sự kiện\\nảnh đã làm mờ người\\ncảnh báo", fillcolor="#ffe9e9"];
-  src -> coco; src -> ext [style=dashed]; src -> wld; src -> ls6; coco -> pp; ext -> pp [style=dashed]; wld -> pp; ls6 -> pp;
+  src -> coco; src -> wld; src -> ls6; coco -> pp; wld -> pp; ls6 -> pp;
   pp -> rule [label="khung vật"]; draw -> zone; zone -> rule [label="đa giác vùng"]; ck -> rule [label="luật"];
   src -> vlm [style=dashed]; rule -> out; vlm -> out [style=dashed]; out -> tf -> ev;
 }
@@ -63,8 +62,8 @@ st.divider()
 ui.section("Đối chiếu với yêu cầu đề tài")
 st.dataframe(pd.DataFrame([
     ("Baseline", "Demo cơ bản, có thể dùng API", "Trang «Phân tích ảnh»: chế độ YOLO + luật, Gemini API, hoặc kết hợp"),
-    ("Extended 1", "Customized model", "Tự huấn luyện 2 mô hình YOLO11n: bình chữa cháy (mAP@0,5 = 0,80, nay để dự phòng) và LabSafe-6 "
-     "(bình, áo khoác, mũ, ví, đồ uống, đồ ăn; thêm 104 ảnh tự chụp)"),
+    ("Extended 1", "Customized model", "Tự huấn luyện LabSafe-6 (YOLO11n): bình chữa cháy, áo khoác, mũ, ví, đồ uống, đồ ăn; "
+     "thêm 104 ảnh tự chụp phòng lab, mAP@0,5 trên ảnh lab 0,48 → 0,97"),
     ("Extended 1", "Dữ liệu đầy đủ, đánh giá so sánh", "62 ảnh thực tế × 3 người chấm; trang «Đánh giá mô hình»: κ, F1 cho từng hướng"),
     ("Extended 2", "Sản phẩm full flow, demo thực tế", "Ảnh/video/webcam/camera IP → phát hiện → luật → sự kiện → cảnh báo → nhật ký"),
     ("Extended 3", "Bảng kiểm cấu hình được", "Trang «Bảng kiểm»: bật/tắt, sửa ngưỡng, lớp đối tượng, thêm tiêu chí mới (YAML)"),

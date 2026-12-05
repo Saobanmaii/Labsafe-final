@@ -32,7 +32,7 @@ def label(img, text):
 
 cfg = load_checklist()
 manual = load_zones()
-views = sorted(k for k in manual if "_" not in k)
+views = sorted(k for k in manual if "_" not in k and (DATASET_IMAGES / f"{k}_01.jpg").exists())
 seg = Segmenter()
 det = Detector(cfg["detector"])
 out_dir = PAPER_OUT / "auto_zones"
@@ -67,7 +67,7 @@ res = []
 for tag, zs in (("Vẽ tay (có vùng riêng ảnh lệch khung)", manual),
                 ("Vẽ tay, chỉ theo góc camera", manual_view_only),
                 ("Tự động, không loại gầm bàn", auto_nogam),
-                ("Tự động (SegFormer-B5 + mô hình bình, loại gầm bàn)", auto)):
+                ("Tự động (SegFormer-B5 + bình từ LabSafe-6, loại gầm bàn)", auto)):
     m = metrics(predict_dataset(cfg, cache, zs), gold)
     m.insert(0, "Vùng", tag)
     res.append(m)

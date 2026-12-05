@@ -25,13 +25,14 @@ Bảng kiểm gồm 4 tiêu chí, kiểm tra trên từng ảnh hoặc khung hì
 
 | Cấu hình | C1 κ | C2 κ | C3 κ | C4 κ | Đúng / 248 |
 |----------|-----:|-----:|-----:|-----:|-----------:|
-| YOLO + luật (cấu hình gốc) | 0,74 | 0,58 | 0,90 | 0,78 | 224 |
-| + lọc chai nằm trên bình chữa cháy | 0,74 | 0,58 | 0,90 | 0,90 | 228 |
-| **+ mô hình LabSafe-6 tự huấn luyện (mặc định)** | **0,74** | **0,66** | **0,94** | **0,90** | **230 (93%)** |
+| LabSafe-6 v2 (chỉ học ảnh trên mạng) | 0,74 | 0,58 | 0,94 | 0,83 | 227 |
+| LabSafe-6 v3 (thêm ảnh tự chụp), chưa lọc chai trên bình | 0,74 | 0,66 | 0,94 | 0,78 | 226 |
+| **LabSafe-6 v3 + lọc chai trên bình (mặc định)** | **0,74** | **0,66** | **0,94** | **0,90** | **230 (93%)** |
+| Chỉ Gemini | 0,44 | 0,88 | 0,78 | 0,97 | — |
 | Kết hợp: luật cho C1, C3 + Gemini cho C2, C4 | 0,74 | 0,88 | 0,94 | 0,97 | — |
 
-- Tốc độ phát hiện khoảng **90 ms/ảnh** trên GPU NVIDIA MX350 (2 GB). Video khoảng 250 ms/khung.
-- Lệnh `python app/batch.py --paper` chạy lại cấu hình gốc và khớp **100%** với kết quả đã công bố. Dùng làm kiểm tra hồi quy sau mỗi lần sửa code.
+- Tốc độ phát hiện khoảng **90 ms/ảnh** trên GPU NVIDIA MX350 (2 GB), 3 mô hình chạy cùng lúc. Video khoảng 250 ms/khung.
+- Lệnh `python app/batch.py` chạy lại toàn bộ đánh giá trên 62 ảnh từ dòng lệnh.
 
 <p align="center"><img src="docs/images/kappa.png" width="640" alt="Hệ số κ của từng phương pháp theo tiêu chí"></p>
 
@@ -86,16 +87,16 @@ Phép tính trên đa giác dùng Shapely. Toạ độ vùng chuẩn hoá về 0
 
 ## Mô hình LabSafe-6: dữ liệu quan trọng hơn mô hình
 
-COCO không có lớp bình chữa cháy, áo khoác, ví. Tôi tự huấn luyện **LabSafe-6** (YOLO11n, 6 lớp) để bổ sung.
+COCO không có lớp bình chữa cháy, áo khoác, mũ, ví. Thử gõ các lớp này cho YOLO-World thì nhận nhầm nhiều (C1 tụt 0,74 → 0,64). Vì vậy tôi tự huấn luyện **LabSafe-6** (YOLO11n, 6 lớp) để bổ sung.
 
 1. **Lần 1, chỉ dùng dữ liệu công khai** (Open Images, LVIS, Fire-ART). mAP@0,5 trên tập kiểm định công khai đạt 0,44 nhưng **κ trên 62 ảnh phòng lab không đổi**. Ảnh trên mạng chủ yếu là áo đang mặc, đồ chụp cận. Còn trong phòng lab, áo vắt trên ghế, chai nước đặt xa camera.
-2. **Lần 2, thêm ảnh tự chụp:** chụp và gán nhãn 104 ảnh tại phòng thí nghiệm thật (83 ảnh huấn luyện, 21 ảnh kiểm định), loại ảnh trùng với tập đánh giá 62 ảnh. Trên 21 ảnh phòng lab, mAP@0,5 tăng **0,48 → 0,97** (áo khoác 0,17 → 0,93, đồ uống 0,41 → 0,99). κ của C2 tăng 0,58 → 0,66, C3 tăng 0,90 → 0,94.
+2. **Lần 2, thêm ảnh tự chụp:** chụp và gán nhãn 104 ảnh tại phòng thí nghiệm thật (83 ảnh huấn luyện, 21 ảnh kiểm định), loại ảnh trùng với tập đánh giá 62 ảnh. Trên 21 ảnh phòng lab, mAP@0,5 tăng **0,48 → 0,97** (áo khoác 0,17 → 0,93, đồ uống 0,41 → 0,99). Trên 62 ảnh đánh giá, so với v2: C2 tăng 0,58 → 0,66, C4 tăng 0,83 → 0,90.
 
 ![LabSafe-6 trên ảnh phòng thí nghiệm](docs/images/labsafe6_lab.jpg)
 
-**Gộp mô hình để tăng tốc.** Ban đầu bình chữa cháy được nhận bởi một mô hình YOLO11n riêng. Khi cho LabSafe-6 nhận luôn bình, ứng dụng bớt một mô hình: 123 → 90 ms/ảnh, kết quả 62 ảnh giữ nguyên. Tuy vậy, trên một video, C3 báo vi phạm suốt cả đoạn. Nguyên nhân là bình đặt trong giá đỡ: mô hình cũ khoanh cả bình lẫn giá, còn LabSafe-6 khoanh sát thân bình. Vùng bình lại được vẽ bao cả giá, nên phần bình nhìn thấy < 50% vùng. Cách sửa là vẽ lại vùng sát thân bình, không phải huấn luyện lại. Mô hình bình cũ vẫn giữ làm dự phòng (tự bật khi tắt LabSafe-6).
+**Vùng vẽ tay phụ thuộc cách mô hình khoanh vật.** Trên video quay ở một góc camera mới, C3 báo vi phạm suốt cả đoạn dù bình không bị che. Nguyên nhân: bình đặt trong kệ đỏ, vùng bình được vẽ bao cả kệ, còn LabSafe-6 khoanh khít thân bình, nên phần bình nhìn thấy < 50% vùng. Cách sửa là vẽ lại vùng sát thân bình, không phải huấn luyện lại.
 
-<p align="center"><img src="docs/images/extinguisher_boxes.png" width="480" alt="Hộp bình của hai mô hình và vùng bình trước/sau khi sửa"></p>
+<p align="center"><img src="docs/images/zone_fix.png" width="420" alt="Vùng bình vẽ ban đầu và vùng vẽ lại"></p>
 
 ## Cài đặt và chạy
 
@@ -106,11 +107,11 @@ git clone https://github.com/Saobanmaii/Labsafe-final.git
 cd Labsafe-final
 python -m venv venv
 venv\Scripts\activate            # Linux/macOS: source venv/bin/activate
-pip install -r requirements.txt  # có GPU NVIDIA: cài torch bản CUDA trước
+pip install -r requirement.txt  # có GPU NVIDIA: cài torch bản CUDA trước
 streamlit run app/main.py        # hoặc bấm đúp run_demo.bat
 ```
 
-Mở http://localhost:8501. Lần chạy đầu, Ultralytics tự tải `yolo11s.pt` và `yolov8s-worldv2.pt`. Hai mô hình tự huấn luyện có sẵn trong `models/`.
+Mở http://localhost:8501. Lần chạy đầu, Ultralytics tự tải `yolo11s.pt` và `yolov8s-worldv2.pt`. Mô hình LabSafe-6 tự huấn luyện có sẵn trong `models/`.
 
 **Gemini (tuỳ chọn).** Tạo file `.env` ở thư mục gốc:
 
@@ -126,8 +127,8 @@ Không có key thì chế độ YOLO + luật vẫn chạy đầy đủ.
 **Đánh giá từ dòng lệnh:**
 
 ```bash
-python app/batch.py           # cấu hình mặc định của ứng dụng
-python app/batch.py --paper   # cấu hình gốc, phải khớp 100% outputs/results_rule.csv
+python app/batch.py              # cấu hình mặc định của ứng dụng
+python app/batch.py --no-filter  # tắt bước lọc chai trên bình để so sánh
 ```
 
 **Huấn luyện lại LabSafe-6.** Dữ liệu huấn luyện không đưa lên repo. Các script trong `app/train/` đọc dữ liệu từ thư mục `datasets/`, hoặc thư mục đặt bằng biến môi trường `LABSAFE_DATA`:
@@ -138,7 +139,7 @@ python app/train/prepare_lvis.py     # lấy ảnh LVIS
 python app/train/prepare_team.py     # ảnh tự chụp, gán nhãn bằng Roboflow
 python app/train/build_dataset.py    # gộp, đổi tên lớp, loại ảnh trùng tập đánh giá
 python app/train/train.py
-python app/train/compare.py          # so sánh κ trước/sau trên 62 ảnh
+python app/train/compare.py --models models/labsafe6_v3.pt   # so sánh κ trên 62 ảnh
 ```
 
 ## Cấu trúc thư mục
@@ -148,7 +149,7 @@ app/
   main.py                 điểm vào Streamlit
   checklist.default.yaml  bảng kiểm: tiêu chí, ngưỡng, lớp, mô hình
   core/
-    detector.py           chạy và gộp kết quả các mô hình YOLO
+    detector.py           chạy và gộp kết quả 3 mô hình YOLO
     rules_engine.py       3 kiểu luật hình học trên vùng
     pipeline.py           ảnh → phát hiện → luật → kết quả
     events.py             lọc theo thời gian, SQLite, Telegram
@@ -162,9 +163,9 @@ data/
   images/                 62 ảnh đánh giá
   labels/rater*.csv       nhãn của 3 người chấm
   zones.json              vùng đã vẽ cho từng camera
-models/                   LabSafe-6 và mô hình bình chữa cháy
+models/                   LabSafe-6 (YOLO11n tự huấn luyện)
 outputs/                  bảng kết quả, chỉ số huấn luyện
-runs/detect/val/          đường PR, ma trận nhầm lẫn của mô hình bình
+runs/labsafe6/v3_phonglab/ đường PR, ma trận nhầm lẫn, quá trình huấn luyện LabSafe-6
 ```
 
 ## Hạn chế

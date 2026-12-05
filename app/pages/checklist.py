@@ -182,16 +182,12 @@ with tab3:
         st.markdown("**Mô hình LabSafe-6** (nhóm tự huấn luyện)")
         a, b = st.columns([1, 3])
         d["custom_enabled"] = a.toggle("Bật", bool(c["detector"].get("custom_enabled", True)), key=K("custom_on"))
-        b.caption("Nhận thêm 5 lớp COCO không có: **jacket** (áo khoác), **hat** (mũ), **wallet** (ví), "
-                  "**drink** (đồ uống), **food** (đồ ăn), dùng cho C2, C3, C4. Bản v3 được huấn luyện thêm bằng "
-                  "ảnh tự chụp phòng 602 nên tốt nhất ở phòng này; với ảnh phòng khác có thể tắt.")
-        a, b = st.columns([1, 3])
-        d["ext_enabled"] = not a.toggle("Nhận cả bình", not bool(c["detector"].get("ext_enabled", True)),
-                                        key=K("ext_off"), disabled=not d["custom_enabled"])
-        b.caption("Bật: LabSafe-6 nhận cả bình chữa cháy, bỏ mô hình bình riêng (nhanh hơn khoảng 1/3). "
-                  "Tắt, hoặc khi tắt LabSafe-6: dùng mô hình bình riêng của bài báo.")
+        b.caption("Nhận 6 lớp: **fire extinguisher** (bình chữa cháy) và 5 lớp COCO không có: **jacket** (áo khoác), "
+                  "**hat** (mũ), **wallet** (ví), **drink** (đồ uống), **food** (đồ ăn), dùng cho C2, C3, C4. Bản v3 được "
+                  "huấn luyện thêm bằng ảnh tự chụp phòng 602 nên tốt nhất ở phòng này; với ảnh phòng khác có thể tắt "
+                  "(khi đó YOLO-World nhận bình chữa cháy bằng tên lớp).")
     st.markdown("**Hậu xử lý: bỏ khung chai/cốc nằm trên bình chữa cháy**")
-    st.caption("Lỗi chính trong bài báo: YOLO COCO nhận bình chữa cháy màu đỏ là «bottle» → báo nhầm C4. "
+    st.caption("Lỗi hay gặp: YOLO COCO nhận bình chữa cháy màu đỏ là «bottle» → báo nhầm C4. "
                "Bật bước này nâng κ của C4 trên 62 ảnh từ 0,78 lên 0,90.")
     s = d["suppress_on_extinguisher"]
     a, b, cc = st.columns([1, 2, 1])
@@ -200,8 +196,6 @@ with tab3:
                                  key=K("sup_cls"))
     s["overlap"] = cc.slider("Tỷ lệ chồng lấn", 0.1, 1.0, float(s.get("overlap", .5)), 0.05, key=K("sup_ov"))
     models = [c["detector"]["coco_model"], c["detector"]["world_model"]]
-    if det.ext is not None:
-        models.insert(1, c["detector"]["ext_model"])
     if det.custom is not None:
         models.append(c["detector"]["custom_model"])
     st.caption("Mô hình: " + " · ".join(f"`{m}`" for m in models) + f" · thiết bị: {det.device_name}")
@@ -269,7 +263,7 @@ with st.sidebar:
         _reset_widgets()
         st.rerun()
     with st.popover("Khôi phục mặc định", width="stretch"):
-        st.write("Ghi đè bảng kiểm bằng `checklist.default.yaml` (cấu hình dùng trong bài báo + lọc chai trên bình).")
+        st.write("Ghi đè bảng kiểm bằng `checklist.default.yaml` (cấu hình mặc định của sản phẩm).")
         if st.button("Khôi phục"):
             reset_checklist()
             deleted.clear()

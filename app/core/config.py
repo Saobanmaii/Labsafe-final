@@ -26,7 +26,7 @@ DB_FILE = STORE / "events.db"
 CHECKLIST = APP / "checklist.yaml"
 CHECKLIST_DEFAULT = APP / "checklist.default.yaml"
 ZONES = STORE / "zones.json"
-ZONES_SEED = DATA / "zones.json"                       # vùng đã vẽ cho 62 ảnh của bài báo
+ZONES_SEED = DATA / "zones.json"                       # vùng đã vẽ cho các camera của bộ 62 ảnh đánh giá
 
 IMG_EXTS = {".jpg", ".jpeg", ".png", ".bmp", ".webp"}
 RULE_TYPES = {

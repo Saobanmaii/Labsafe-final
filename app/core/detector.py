@@ -4,8 +4,7 @@
   2. YOLO-World (từ vựng mở): lớp ngoài COCO khai báo trong bảng kiểm (mặc định: thùng carton)
   3. LabSafe-6 (YOLO11n nhóm tự huấn luyện, bật/tắt bằng detector.custom_enabled):
      bình chữa cháy, áo khoác, mũ, ví, đồ uống, đồ ăn
-  Dự phòng: YOLO11n bình chữa cháy (mô hình của bài báo). Chạy khi detector.ext_enabled = true,
-  hoặc tự bật khi LabSafe-6 tắt; khi đó lớp bình của LabSafe-6 bị bỏ để không đếm trùng.
+  Khi tắt LabSafe-6, YOLO-World tự thêm lớp «fire extinguisher» để vẫn nhận được bình.
 
 Một detection là dict {"cls", "conf", "xyxy": (x1, y1, x2, y2), "src"} theo pixel ảnh gốc.
 """
@@ -23,12 +22,6 @@ PERSON = "person"
 # tên lớp của mô hình LabSafe-6 (app/train/classes.py) -> tên lớp bộ luật dùng
 CUSTOM_RENAME = {"binh_chua_chay": EXTINGUISHER, "ao_khoac": "jacket", "mu": "hat", "vi": "wallet",
                  "do_uong": "drink", "do_an": "food"}
-
-
-def ext_active(det_cfg: dict) -> bool:
-    """Mô hình bình riêng có chạy không: khi bật ext_enabled, hoặc khi LabSafe-6 tắt (không còn mô hình nào nhận bình)."""
-    custom_on = bool(det_cfg.get("custom_model")) and bool(det_cfg.get("custom_enabled", True))
-    return bool(det_cfg.get("ext_model")) and (bool(det_cfg.get("ext_enabled", True)) or not custom_on)
 
 
 def _resolve(path: str) -> str:
@@ -52,8 +45,6 @@ class Detector:
         self.imgsz_small = int(det_cfg.get("imgsz_small") or 640)
 
         self.coco = YOLO(_resolve(det_cfg["coco_model"]))
-        ext_path = _resolve(det_cfg.get("ext_model") or "")
-        self.ext = YOLO(ext_path) if ext_active(det_cfg) and Path(ext_path).is_file() else None
 
         # Mô hình nâng cấp LabSafe-6 (tuỳ chọn): áo khoác, mũ, ví, đồ uống, đồ ăn, bình chữa cháy
         self.custom = None
@@ -63,7 +54,7 @@ class Detector:
         self.custom_names = sorted(set(CUSTOM_RENAME.values())) if self.custom else []
 
         world_classes = list(det_cfg.get("world_classes") or [])
-        if self.ext is None and self.custom is None:  # không mô hình nào nhận bình -> YOLO-World tìm bình chữa cháy
+        if self.custom is None:  # tắt LabSafe-6 -> YOLO-World tìm bình chữa cháy
             world_classes.append(EXTINGUISHER)
         self.world = None
         if world_classes and det_cfg.get("world_model"):
@@ -91,9 +82,6 @@ class Detector:
         """Trả về (detections thô, thời gian ms). Hậu xử lý làm riêng ở postprocess()."""
         t0 = time.perf_counter()
         dets = [dict(d, src="coco") for d in self._run(self.coco, img_bgr)]
-        if self.ext is not None:
-            ren = lambda n: EXTINGUISHER if "extinguish" in n.lower() else n  # noqa: E731
-            dets += [dict(d, src="ext") for d in self._run(self.ext, img_bgr, ren) if d["cls"] == EXTINGUISHER]
         if self.custom is not None:
             dets += [dict(d, src="custom") for d in self._run(self.custom, img_bgr, lambda n: CUSTOM_RENAME.get(n, n))]
         if self.world is not None:
@@ -117,10 +105,7 @@ def postprocess(dets: list[dict], det_cfg: dict) -> tuple[list[dict], list[dict]
     Trả về (detections giữ lại, detections bị loại kèm lý do) để giao diện hiển thị minh bạch.
     """
     # Mô hình LabSafe-6: bỏ các lớp không dùng và ngưỡng tin cậy riêng.
-    # Khi mô hình bình riêng đang chạy thì bỏ lớp bình của LabSafe-6 để không đếm trùng.
     skip = set(det_cfg.get("custom_skip") or [])
-    if ext_active(det_cfg):
-        skip.add(EXTINGUISHER)
     cconf = float(det_cfg.get("custom_conf") or 0)
     dropped = [dict(d, reason="lớp/ngưỡng của mô hình LabSafe-6") for d in dets
                if d["src"] == "custom" and (d["cls"] in skip or d["conf"] < cconf)]

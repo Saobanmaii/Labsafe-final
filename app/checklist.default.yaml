@@ -98,20 +98,18 @@ criteria:
 # ----------------------------------------------------------------------------
 detector:
   coco_model: yolo11s.pt                  # YOLO11s huấn luyện sẵn trên COCO (80 lớp)
-  ext_model: models/extinguisher_best.pt  # YOLO11n bình chữa cháy của bài báo (dự phòng)
-  ext_enabled: false                      # false: dùng lớp bình của LabSafe-6; tự bật lại khi tắt LabSafe-6
   world_model: yolov8s-worldv2.pt         # YOLO-World: lớp từ vựng mở
   world_classes: [cardboard box]          # thêm lớp ngoài COCO tại đây, vd: umbrella stand
   conf: 0.30
   imgsz_small: 1280                       # ảnh/video nhỏ hơn 1280 px (vd. 854x480): phóng lên 1280 khi nhận diện để thấy bình, chai
   # Bỏ các khung "bottle"/"cup" của COCO nằm trên bình chữa cháy
-  # (lỗi chính trong bài báo: bình đỏ bị nhận là chai -> báo nhầm C4)
+  # (lỗi hay gặp: bình đỏ bị nhận là chai -> báo nhầm C4)
   suppress_on_extinguisher:
     enabled: true
     classes: [bottle, cup, drink]
     overlap: 0.5
-  # Mô hình LabSafe-6 nhóm tự huấn luyện (áo khoác, mũ, ví, đồ uống, đồ ăn) — tắt/bật trên trang "Bảng kiểm"
-  # v3: huấn luyện tiếp từ v2 bằng ảnh tự chụp phòng 602; lớp bình chữa cháy của nó bỏ qua (đã có mô hình bình riêng)
+  # Mô hình LabSafe-6 nhóm tự huấn luyện (bình chữa cháy, áo khoác, mũ, ví, đồ uống, đồ ăn) — tắt/bật trên trang "Bảng kiểm"
+  # v3: huấn luyện tiếp từ v2 bằng ảnh tự chụp phòng 602. Tắt LabSafe-6 thì YOLO-World nhận bình chữa cháy.
   custom_model: models/labsafe6_v3.pt
   custom_enabled: true
   custom_skip: []

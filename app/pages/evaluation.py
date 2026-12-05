@@ -18,7 +18,7 @@ ui.header("Đánh giá mô hình", "So sánh kết quả hệ thống với 3 ng
 st.caption("Bộ thử nghiệm: 62 ảnh chụp tại phòng thí nghiệm điện tử, 6 góc camera, mỗi ảnh được 3 người ngoài nhóm "
            "chấm độc lập; nhãn chuẩn = nhãn đa số. Độ đo chính: Cohen's κ so với nhãn đa số.")
 
-tab1, tab2, tab3 = st.tabs(["Đánh giá trực tiếp (bảng kiểm hiện tại)", "Kết quả trong báo cáo", "Mô hình tự huấn luyện"])
+tab1, tab3 = st.tabs(["Đánh giá trực tiếp (bảng kiểm hiện tại)", "Mô hình LabSafe-6"])
 
 # ================================================================ trực tiếp
 with tab1:
@@ -43,9 +43,7 @@ with tab1:
         paper = PAPER_OUT / "table_main.csv"
         if paper.exists():
             pm = pd.read_csv(paper, encoding="utf-8-sig")
-            rule_p = pm[pm["Phương pháp"].str.startswith("Luật")].set_index("Tiêu chí")["κ"]
             vlm_p = pm[pm["Phương pháp"].str.contains("P1")].set_index("Tiêu chí")["κ"]
-            m["κ bài báo (luật)"] = m["Tiêu chí"].map(rule_p)
             m["κ Gemini P1"] = m["Tiêu chí"].map(vlm_p)
         st.dataframe(m, hide_index=True, width="stretch",
                      column_config={"κ": st.column_config.ProgressColumn("κ (hiện tại)", min_value=0, max_value=1,
@@ -71,7 +69,7 @@ with tab1:
                          "F1 (vi phạm)": round(f1_score(pp.g.astype(int), pp.p.astype(int)), 3)})
         st.dataframe(pd.DataFrame(rows), hide_index=True, width="stretch")
 
-        # chế độ kết hợp, dùng kết quả Gemini đã chạy cho bài báo (không tốn API)
+        # chế độ kết hợp, dùng kết quả Gemini đã chạy sẵn (không tốn API)
         vf = PAPER_OUT / "results_vlm.csv"
         if vf.exists():
             vr = pd.read_csv(vf, encoding="utf-8-sig")
@@ -124,41 +122,23 @@ with tab1:
                     st.info("Chọn một dòng để xem ảnh bằng chứng.")
         st.download_button("⬇️ Tải dự đoán (CSV)", pred.to_csv().encode("utf-8-sig"), "du_doan_62_anh.csv")
 
-# ================================================================ báo cáo
-with tab2:
-    tm = PAPER_OUT / "table_main.csv"
-    if tm.exists():
-        st.markdown("**So sánh YOLO + luật và Gemini với người chấm** (từ `outputs/table_main.csv`)")
-        st.dataframe(pd.read_csv(tm, encoding="utf-8-sig"), hide_index=True, width="stretch")
-    a, b = st.columns(2)
-    if (PAPER_OUT / "fig_kappa.png").exists():
-        a.image(str(PAPER_OUT / "fig_kappa.png"), caption="κ theo tiêu chí", width="stretch")
-    if (PAPER_OUT / "fig_detector_compare.png").exists():
-        b.image(str(PAPER_OUT / "fig_detector_compare.png"),
-                caption="COCO và YOLO-World không thấy bình chữa cháy; mô hình tự huấn luyện thấy (0,94)", width="stretch")
-    st.markdown("""
-**Nhận xét chính**
-- **YOLO + luật** tốt hơn ở tiêu chí phụ thuộc **vị trí** (C1 lối đi, C3 bình chữa cháy) nhờ có vùng chức năng.
-- **Gemini** tốt hơn ở tiêu chí phụ thuộc **loại đồ vật** (C2, C4) vì nhận biết được vật ngoài 80 lớp COCO.
-- → Sản phẩm có chế độ **Kết hợp** lấy phần mạnh của mỗi hướng, và bước **lọc chai trên bình** sửa lỗi lớn nhất của C4.
-- Tốc độ: YOLO + luật ~0,13 s/ảnh offline (GPU MX350); Gemini ~10 s/ảnh, cần mạng, có hạn mức.
-""")
-
 # ================================================================ mô hình tự huấn luyện
 with tab3:
-    tmf = PAPER_OUT / "train_metrics.json"
+    tmf = PAPER_OUT / "train_labsafe6_v3.json"
     if tmf.exists():
-        t = json.loads(tmf.read_text())
+        t = json.loads(tmf.read_text(encoding="utf-8"))
+        lab = t["lab_val_21_images_mAP50_imgsz960"]
+        v2, v3 = lab["v2"], lab["v3_epoch7"]
+        st.markdown("**mAP@0,5 trên 21 ảnh phòng thí nghiệm mô hình chưa học** (v2: chỉ ảnh trên mạng → v3: thêm ảnh tự chụp)")
         k = st.columns(4)
-        k[0].metric("mAP@0,5", f"{t['mAP50']:.3f}")
-        k[1].metric("mAP@0,5:0,95", f"{t['mAP50_95']:.3f}")
-        k[2].metric("Precision", f"{t['precision']:.3f}")
-        k[3].metric("Recall", f"{t['recall']:.3f}")
-        st.caption(f"YOLO11n tinh chỉnh từ {t['base_model']}, ảnh {t['imgsz']}, dữ liệu Fire-ART (358 ảnh, "
-                   "chỉ lớp bình chữa cháy), GPU NVIDIA MX350 2 GB.")
-    val = ROOT / "runs" / "detect" / "val"
+        for col, (key, name) in zip(k, [("all", "Trung bình"), ("binh_chua_chay", "Bình chữa cháy"),
+                                        ("ao_khoac", "Áo khoác"), ("do_uong", "Đồ uống")]):
+            col.metric(name, f"{v3[key]:.2f}", f"{v3[key] - v2[key]:+.2f} so với v2")
+        st.caption("LabSafe-6 v3: YOLO11n huấn luyện tiếp từ v2 (Open Images, LVIS, Fire-ART) bằng 83 ảnh nhóm tự chụp "
+                   "ở phòng 602, ảnh 960 px, GPU NVIDIA MX350 2 GB. Các hình dưới: tập kiểm định chung (ảnh mạng + ảnh lab).")
+    val = ROOT / "runs" / "labsafe6" / "v3_phonglab"
     figs = [("BoxPR_curve.png", "Đường Precision–Recall"), ("confusion_matrix_normalized.png", "Ma trận nhầm lẫn"),
-            ("BoxF1_curve.png", "F1 theo ngưỡng"), ("val_batch0_pred.jpg", "Dự đoán trên tập kiểm định")]
+            ("results.png", "Quá trình huấn luyện"), ("val_batch0_pred.jpg", "Dự đoán trên tập kiểm định")]
     cols = st.columns(2)
     for k, (f, cap) in enumerate(figs):
         if (val / f).exists():
