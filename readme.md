@@ -2,7 +2,7 @@
 
 Hệ thống nhận ảnh hoặc video từ camera phòng thí nghiệm, tự phát hiện vi phạm theo một **bảng kiểm an toàn** và ghi lại thành sự kiện có ảnh bằng chứng. Ứng dụng web viết bằng Streamlit, chạy được trên laptop có GPU 2 GB.
 
-**Tác giả:** Trần Tuấn Kiệt
+**Tác giả:** Trần Tuấn Kiệt(leader), Lê Quốc Dũng, Lành Diệu Hương
 
 ![Phân tích một ảnh: khung đỏ là vật gây vi phạm, vùng màu là vùng camera do người dùng vẽ](docs/images/analyze.jpg)
 
