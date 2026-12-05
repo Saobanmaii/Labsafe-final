@@ -15,6 +15,7 @@ git+https://github.com/ultralytics/CLIP.git
 # Giao diện web
 streamlit>=1.50
 streamlit-image-coordinates
+openpyxl         # xuất nhật ký sự kiện ra Excel
 
 # Gemini (tuỳ chọn, cho chế độ Gemini / Kết hợp)
 google-genai

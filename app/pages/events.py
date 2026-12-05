@@ -94,6 +94,60 @@ for t, cr in zip(tiles, c["criteria"]):
 <div style="font-size:1.9rem;font-weight:700;color:{col};line-height:1.2">{n_todo}</div>
 <div style="font-size:.8rem;opacity:.7">chưa xử lý · {len(sub)} lần ghi nhận</div></div>""")
 
+# ---------------------------------------------------------------- xuất báo cáo cho người đọc
+STT_NAME = {0: "Chưa xử lý", 1: "Đã xử lý", 2: "Báo nhầm"}
+
+
+def readable(d: pd.DataFrame) -> tuple[pd.DataFrame, list]:
+    """Bảng xuất ra cho người đọc: cột tiếng Việt, câu dễ hiểu, xếp theo thời gian."""
+    d = d.sort_values("started_at")
+    dur = d["duration_s"].where(d["duration_s"] > 0)
+    return pd.DataFrame({
+        "STT": range(1, len(d) + 1),
+        "Ngày": d["started_at"].dt.strftime("%d/%m/%Y"),
+        "Giờ": d["started_at"].dt.strftime("%H:%M:%S"),
+        "Camera": d["camera"],
+        "Vi phạm": d["criterion"] + ". " + d["criterion_name"],
+        "Mức độ": d["severity"].map(lambda k: c["severity"].get(k, {}).get("name", k)),
+        "Vùng": d["zone"],
+        "Nguồn": [r["source_name"] if r["source"] == "video" else
+                  {"image": "Ảnh tải lên", "webcam": "Webcam", "stream": "Camera trực tiếp"}.get(r["source"], r["source"])
+                  for _, r in d.iterrows()],
+        "Trong video": [f"{mmss(a)} → {mmss(b)}" if pd.notna(a) else "" for a, b in zip(d["video_t0"], d["video_t1"])],
+        "Kéo dài": dur.map(lambda s: "" if pd.isna(s) else f"{s:.0f} giây"),
+        "Hệ thống thấy": d["explanation"].map(vi),
+        "Việc cần làm": d["criterion"].map(lambda k: TODO.get(k, "Kiểm tra lại hiện trường.")),
+        "Tình trạng": d["ack"].map(STT_NAME),
+        "Ghi chú người trực": d["note"].fillna(""),
+        "Mã sự kiện": d["id"],
+    }), [ROOT / str(p) if p else None for p in d["image_path"]]
+
+
+@st.cache_data(show_spinner="Đang tạo file Excel...")
+def excel_bytes(table: pd.DataFrame, images: tuple, summary: pd.DataFrame, filters: str) -> bytes:
+    from core.export import to_excel
+    return to_excel(table, list(images), summary, filters)
+
+
+filters = ", ".join(x for x in [stt if stt != "Tất cả" else "mọi trạng thái",
+                                 "tiêu chí " + "; ".join(crits) if crits else "",
+                                 "camera " + ", ".join(cams) if cams else "",
+                                 "bỏ lần chạy cũ" if only_last else ""] if x)
+if len(v):
+    tbl, imgs = readable(v)
+    summ = (v.assign(t=v["ack"].map(STT_NAME)).pivot_table(index="ten", columns="t", values="id", aggfunc="count", fill_value=0)
+            .reindex(columns=list(STT_NAME.values()), fill_value=0))
+    summ["Tổng"] = summ.sum(axis=1)
+    summ = summ.reset_index().rename(columns={"ten": "Tiêu chí"})
+    x1, x2, _ = st.columns([2, 2, 3], vertical_alignment="center")
+    x1.download_button(f"⬇️ Tải Excel ({len(v)} sự kiện, có ảnh)", excel_bytes(tbl, tuple(imgs), summ, filters),
+                       f"nhat_ky_vi_pham_{pd.Timestamp.now():%Y%m%d_%H%M}.xlsx", type="primary", width="stretch",
+                       mime="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+                       help="Mở bằng Excel: có tiêu đề, tô màu tình trạng, ảnh bằng chứng thu nhỏ, sheet tổng hợp")
+    x2.download_button("⬇️ Tải CSV", tbl.to_csv(index=False).encode("utf-8-sig"),
+                       f"nhat_ky_vi_pham_{pd.Timestamp.now():%Y%m%d_%H%M}.csv", "text/csv", width="stretch",
+                       help="Cùng nội dung bảng Excel nhưng không có ảnh, dùng để nhập vào phần mềm khác")
+
 tab_q, tab_t, tab_s, tab_raw = st.tabs(["Việc cần xử lý", "Dòng thời gian video", "Thống kê", "Bảng đầy đủ (kỹ thuật)"])
 
 # ---------------------------------------------------------------- 1. hàng chờ dạng thẻ
@@ -220,8 +274,8 @@ with tab_raw:
         "run": st.column_config.NumberColumn("Lần chạy", width="small"),
         "ack": "Tình trạng", "explanation": "Lý do", "note": "Ghi chú"})
     e1, _, e3 = st.columns(3)
-    e1.download_button("⬇️ Xuất CSV (đã lọc)", show.to_csv(index=False).encode("utf-8-sig"),
-                       "nhat_ky_su_kien.csv", "text/csv")
+    e1.download_button("⬇️ CSV thô (kỹ thuật)", show.to_csv(index=False).encode("utf-8-sig"),
+                       "nhat_ky_su_kien_tho.csv", "text/csv")
     with e3.popover("🗑️ Xoá toàn bộ nhật ký"):
         st.write("Xoá mọi sự kiện và ảnh bằng chứng. Không hoàn tác được.")
         if st.button("Xoá hết", type="primary"):

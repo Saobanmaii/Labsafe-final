@@ -72,7 +72,7 @@ Phép tính trên đa giác dùng Shapely. Toạ độ vùng chuẩn hoá về 0
 | Tổng quan | Thống kê sự kiện, sơ đồ hệ thống, bảng kiểm đang áp dụng |
 | Phân tích ảnh | Chấm một ảnh theo 3 chế độ: YOLO + luật, Gemini, hoặc kết hợp. Mỗi vi phạm có ảnh cắt vùng bằng chứng |
 | Video & camera | Giám sát video hoặc webcam. Bộ lọc theo thời gian chỉ mở sự kiện khi vi phạm kéo dài đủ lâu, tránh báo động nhấp nháy |
-| Nhật ký sự kiện | Danh sách sự kiện có ảnh, xác nhận đã xử lý, gửi cảnh báo Telegram |
+| Nhật ký sự kiện | Hàng chờ việc cần xử lý (ảnh, câu mô tả, việc cần làm), dòng thời gian từng video, đánh dấu đã xử lý / báo nhầm, tải Excel có ảnh hoặc CSV |
 | Bảng kiểm | Sửa tiêu chí, ngưỡng, lớp đồ vật, bật/tắt từng mô hình ngay trên giao diện |
 | Vùng camera | Vẽ vùng bằng chuột, hoặc để SegFormer-B5 tự đề xuất vùng sàn/bàn rồi chỉnh lại |
 | Đánh giá mô hình | Chạy lại đánh giá trên 62 ảnh: κ, F1, TP/FP/FN/TN từng tiêu chí, biểu đồ huấn luyện mô hình |
